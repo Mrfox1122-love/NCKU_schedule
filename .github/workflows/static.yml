@@ -1,4 +1,4 @@
-# 先跑自動化測試，通過才部署到 GitHub Pages（由 tools/release.py 產生，部署資料夾：v4.0.1）
+# 先跑自動化測試，通過才部署到 GitHub Pages（由 tools/release.py 產生，部署資料夾：v4.0.2）
 name: Test and deploy to Pages
 
 on:
@@ -29,7 +29,7 @@ jobs:
       - name: Run tests against the deployed folder
         run: npm test
         env:
-          TIMEFLOW_ROOT: ./v4.0.1
+          TIMEFLOW_ROOT: ./v4.0.2
 
   # 上傳與部署分成兩個工作：部署開始前，上傳的 artifact 一定已經完成
   build:
@@ -44,7 +44,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: './v4.0.1'
+          path: './v4.0.2'
 
   deploy:
     needs: build
