@@ -29,29 +29,71 @@ describe('大學部畢業規則表', () => {
         assert.deepEqual(bad, []);
     });
 
-    test('必修＋必選＋選修不超過畢業總學分', () => {
-        // 歷史系的「必選」是各領域至少修的學分（6／12 × 3 領域），屬於專業選修 73 學分的一部分，
-        // 不是另外加算（依系上規定：畢業 128 = 通識 28 + 必修 27 + 專業選修 73，含外系 16）。
-        const NESTED_REQ_ELECTIVE = new Set(['歷史學系', '歷史系']);
+    test('必選與外系選修皆屬選修子集，且 28＋必修＋選修＝畢業總學分', () => {
+        // 引擎計算中：28（校定共同＋通識）＋系定必修＋總選修＝畢業總學分；
+        // 必選修（requiredElectiveCredits）與外系上限（maxOutsideDeptElective）皆為總選修的子集。
         const bad = [];
         for (const [dept, years] of Object.entries(RULES)) {
             for (const [y, r] of Object.entries(years)) {
-                const nested = NESTED_REQ_ELECTIVE.has(dept);
-                const sum = r.requiredCredits + (nested ? 0 : (r.requiredElectiveCredits || 0)) + r.electiveCredits;
-                if (sum > r.targetCredits) bad.push(`${dept}/${y}: ${sum} > ${r.targetCredits}`);
-                if (nested && r.requiredElectiveCredits > r.electiveCredits) bad.push(`${dept}/${y}: 必選大於專業選修`);
+                const reqE = r.requiredElectiveCredits || 0;
+                const out = r.maxOutsideDeptElective || 0;
+                if (reqE > r.electiveCredits) bad.push(`${dept}/${y}: 必選 ${reqE} > 選修 ${r.electiveCredits}`);
+                if (out > r.electiveCredits) bad.push(`${dept}/${y}: 外系上限 ${out} > 選修 ${r.electiveCredits}`);
+                if (!r.isInterdisciplinary) {
+                    const sum = 28 + r.requiredCredits + r.electiveCredits;
+                    if (sum !== r.targetCredits) bad.push(`${dept}/${y}: 28+${r.requiredCredits}+${r.electiveCredits}=${sum} ≠ ${r.targetCredits}`);
+                }
             }
         }
         assert.deepEqual(bad, []);
     });
-    test('歷史學系：128 學分 = 必修 27 + 專業選修 73（含外系 16）+ 通識 28', () => {
-        for (const y of ['116', '117', '118', '119']) {
+    test('歷史學系：128 學分 = 必修 27 + 專業選修 73（含外系 16）+ 通識 28，且無必選', () => {
+        for (const y of ['114', '115', '116', '117', '118', '119']) {
             const r = RULES['歷史學系'][y];
             assert.equal(r.targetCredits, 128);
             assert.equal(r.requiredCredits, 27);
+            assert.equal(r.requiredElectiveCredits, 0);
             assert.equal(r.electiveCredits, 73);
             assert.equal(r.maxOutsideDeptElective, 16);
             assert.equal(r.targetCredits - r.requiredCredits - r.electiveCredits, 28);
+        }
+    });
+    test('已修正學系規則回歸檢查（必選、外系上限、通識跨領域數與不分系舊制）', () => {
+        const zeroReqElecDepts = [
+            '物理學系', '化學學系', '物理治療學系', '牙醫學系',
+            '工業設計學系', '都市計劃學系', '政治學系', '經濟學系',
+            '歷史學系', '數學系', '土木工程學系', '系統及船舶機電工程學系'
+        ];
+        for (const dept of zeroReqElecDepts) {
+            for (const y of ['114', '115', '116', '117', '118', '119']) {
+                assert.equal(RULES[dept][y].requiredElectiveCredits, 0, `${dept}/${y} 應為 0`);
+            }
+        }
+        for (const y of ['116', '117', '118', '119']) assert.equal(RULES['電機工程學系'][y].requiredElectiveCredits, 6);
+        assert.equal(RULES['電機工程學系']['115'].requiredElectiveCredits, 4);
+        assert.equal(RULES['電機工程學系']['114'].requiredElectiveCredits, 7);
+
+        for (const y of ['114', '115', '116', '117', '118', '119']) {
+            assert.equal(RULES['工業與資訊管理學系'][y].requiredElectiveCredits, 4);
+        }
+        const iimReqSum = REQUIRED['工業與資訊管理學系'][0].requiredElective.reduce((s, x) => s + x[1], 0);
+        assert.equal(iimReqSum, 4);
+
+        assert.equal(RULES['法律學系']['114'].maxOutsideDeptElective, 12);
+        for (const y of ['115', '116', '117', '118', '119']) assert.equal(RULES['法律學系'][y].maxOutsideDeptElective, 16);
+
+        for (const y of ['114', '115', '116', '117', '118', '119']) {
+            assert.equal(RULES['公共衛生學系'][y].requiredGeneralDomainsCount, 0);
+            assert.equal(RULES['藥學系'][y].requiredElectiveCredits, 1);
+        }
+
+        for (const y of ['114', '115', '116']) {
+            assert.equal(RULES['全校不分系學士學位學程'][y].coreStructure.projectsRequiredCredits, 18);
+            assert.equal(RULES['全校不分系學士學位學程'][y].coreStructure.careerExploration, 0);
+        }
+        for (const y of ['117', '118', '119']) {
+            assert.equal(RULES['全校不分系學士學位學程'][y].coreStructure.projectsRequiredCredits, 9);
+            assert.equal(RULES['全校不分系學士學位學程'][y].coreStructure.careerExploration, 1);
         }
     });
 
