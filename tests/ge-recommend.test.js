@@ -2,7 +2,9 @@
 // 通識選課推薦：缺口計算、排除規則、排序，以及用真實課程資料的整合測試。
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
-const { loadApp, listScripts } = require('./helpers/load');
+const fs = require('node:fs');
+const path = require('node:path');
+const { loadApp, listScripts, ROOT } = require('./helpers/load');
 
 const app = loadApp({
     scripts: [...listScripts({ skip: ['js/core/boot.js', 'js/core/sw-register.js', 'js/core/inline-styles.js'] }), 'js/discover/catalog-data.js', 'js/discover/history-data.js']
@@ -144,6 +146,11 @@ describe('recommend：排除與排序', () => {
 });
 
 describe('用真實課程資料的整合測試', () => {
+    // 本學期開課資料可能是上或下學期，依資料本身決定哪一半「有本學期資料」
+    const catalogSem = /window\.COURSE_CATALOG_META = (\{.*?\});/.exec(fs.readFileSync(path.join(ROOT, 'js/discover/catalog-data.js'), 'utf8'));
+    const ON = JSON.parse(catalogSem[1]).semester.endsWith('-1') ? '上' : '下';
+    const OFF = ON === '上' ? '下' : '上';
+    const ON_SEM = '一' + ON, OFF_SEM = '一' + OFF;
     function setup(sem) {
         const a = loadApp({
             scripts: [...listScripts({ skip: ['js/core/boot.js', 'js/core/sw-register.js', 'js/core/inline-styles.js'] }), 'js/discover/catalog-data.js', 'js/discover/history-data.js']
@@ -152,25 +159,25 @@ describe('用真實課程資料的整合測試', () => {
         return a;
     }
 
-    test('本學期為上學期 → 使用本學期開課資料（確定有開）', () => {
-        const a = setup('一上');
-        const src = a.run('pickGePool("上")');
+    test(`本學期為${ON}學期 → 使用本學期開課資料（確定有開）`, () => {
+        const a = setup(ON_SEM);
+        const src = a.run(`pickGePool("${ON}")`);
         assert.equal(src.kind, 'catalog');
         assert.equal(src.uncertain, false);
         assert.ok(src.pool.length > 100);
         assert.ok(src.pool.every(c => a.ctx.GeRecommend.isGeneralEducation(c)));
     });
-    test('下學期沒有本學期資料 → 改用歷年開課並標示待確認', () => {
-        const a = setup('一下');
-        const src = a.run('pickGePool("下")');
+    test(`${OFF}學期沒有本學期資料 → 改用歷年開課並標示待確認`, () => {
+        const a = setup(OFF_SEM);
+        const src = a.run(`pickGePool("${OFF}")`);
         assert.equal(src.kind, 'history');
         assert.equal(src.uncertain, true);
         assert.ok(src.pool.length > 20);
     });
     test('完整流程：推薦出至少 10 門通識，且都不衝堂、不含本系不承認的課', () => {
-        const a = setup('一上');
+        const a = setup(ON_SEM);
         // 已排一門週一 2、3 節的必修
-        a.run('appData.semesters["一上"].push(normalizeCourseData({ name: "微積分（一）", credits: 4, type: "系定必修", status: "修讀中", slots: [{ day: 1, periods: ["2", "3"] }] }))');
+        a.run(`appData.semesters["${ON_SEM}"].push(normalizeCourseData({ name: "微積分（一）", credits: 4, type: "系定必修", status: "修讀中", slots: [{ day: 1, periods: ["2", "3"] }] }))`);
         const data = a.run('buildGeRecommendation()');
         assert.ok(data.rec.candidates.length >= 10, `只有 ${data.rec.candidates.length} 門`);
         for (const c of data.rec.candidates) {
@@ -183,18 +190,18 @@ describe('用真實課程資料的整合測試', () => {
         assert.equal(data.needs.neededNewDomains, 3);
     });
     test('排入一門人文課後，人文領域已有學分、推薦會偏向其他領域', () => {
-        const a = setup('一上');
+        const a = setup(ON_SEM);
         const first = a.run('buildGeRecommendation()').rec.candidates.find(c => c.domainKey === 'human');
         assert.ok(first);
         a.ctx.__c = { name: first.course.name, credits: first.course.credits, type: '通識-人文', status: '修讀中', slots: first.course.slots };
-        a.run('appData.semesters["一上"].push(normalizeCourseData(__c))');
+        a.run(`appData.semesters["${ON_SEM}"].push(normalizeCourseData(__c))`);
         const after = a.run('buildGeRecommendation()');
         assert.equal(after.needs.neededNewDomains, 2);
         assert.notEqual(after.rec.candidates[0].domainKey, 'human');
         assert.ok(!after.rec.candidates.some(c => c.course.name === first.course.name), '已排的課不應再推薦');
     });
     test('buildGeRecommendation 依 wishlist.catalogId 正確標記 inWishlist', () => {
-        const a = setup('一上');
+        const a = setup(ON_SEM);
         const target = a.run('buildGeRecommendation()').rec.candidates[0].course;
         a.ctx.__target = target;
         a.run('appData.wishlist.push({ id: 999999, catalogId: __target.id, name: __target.name, credits: __target.credits, slots: __target.slots })');
@@ -202,5 +209,23 @@ describe('用真實課程資料的整合測試', () => {
         const matched = updated.rec.candidates.find(c => c.course.id === target.id);
         assert.ok(matched);
         assert.equal(matched.inWishlist, true);
+    });
+    test('歷年包含單一上學期（115-1）時，下學期課程仍維持「每年下學期」且可查到 115-1 課號', () => {
+        const a = setup(ON_SEM);
+        const meta = { semesters: ['111-1', '111-2', '112-1', '112-2', '113-1', '113-2', '114-1', '114-2', '115-1'], years: ['111', '112', '113', '114', '115'] };
+        a.ctx.__m = meta;
+        const spring = a.run('hydrateHistoryRecord({ code: "SP1", offered: ["111-2", "112-2", "113-2", "114-2"] }, __m)');
+        const fall = a.run('hydrateHistoryRecord({ code: "FA1", offered: ["111-1", "112-1", "113-1", "114-1", "115-1"] }, __m)');
+        const only115 = a.run('hydrateHistoryRecord({ code: "F115", offered: ["115-1"] }, __m)');
+        assert.equal(spring.totalYears, 4);
+        assert.equal(a.run('describeOffering(hydrateHistoryRecord({ code: "SP1", offered: ["111-2", "112-2", "113-2", "114-2"] }, __m))'), '每年下學期');
+        assert.equal(fall.totalYears, 5);
+        assert.equal(a.run('describeOffering(hydrateHistoryRecord({ code: "FA1", offered: ["111-1", "112-1", "113-1", "114-1", "115-1"] }, __m))'), '每年上學期');
+        assert.equal(only115.lastSemester, '115-1');
+        assert.equal(a.run('COURSE_HISTORY.some(c => c.code === "A91B800" && c.offered.includes("115-1"))'), true);
+
+        // 下學期歷年通識挑選應回溯實際有 -2 的最近兩個學年（113、114），而非只挑到 114 一年
+        a.run('window.COURSE_CATALOG_META = { semester: "115-1" }; window.COURSE_HISTORY_META = __m;');
+        assert.equal(a.run('pickGePool("下").label'), '歷年開課（113、114 學年的下學期）');
     });
 });
