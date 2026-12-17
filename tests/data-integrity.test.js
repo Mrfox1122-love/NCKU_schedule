@@ -62,18 +62,21 @@ describe('大學部畢業規則表', () => {
         const zeroReqElecDepts = [
             '物理學系', '化學學系', '物理治療學系', '牙醫學系',
             '工業設計學系', '都市計劃學系', '政治學系', '經濟學系',
-            '歷史學系', '數學系', '土木工程學系', '系統及船舶機電工程學系'
+            '歷史學系', '數學系', '土木工程學系', '系統及船舶機電工程學系',
+            '機械工程學系', '地球科學系', '光電科學與工程學系',
+            '公共衛生學系', '醫學系', '外國語文學系'
         ];
         for (const dept of zeroReqElecDepts) {
             for (const y of ['114', '115', '116', '117', '118', '119']) {
                 assert.equal(RULES[dept][y].requiredElectiveCredits, 0, `${dept}/${y} 應為 0`);
             }
         }
-        for (const y of ['116', '117', '118', '119']) assert.equal(RULES['電機工程學系'][y].requiredElectiveCredits, 6);
+        for (const y of ['116', '117', '118', '119']) assert.equal(RULES['電機工程學系'][y].requiredElectiveCredits, 3);
         assert.equal(RULES['電機工程學系']['115'].requiredElectiveCredits, 4);
         assert.equal(RULES['電機工程學系']['114'].requiredElectiveCredits, 7);
 
         for (const y of ['114', '115', '116', '117', '118', '119']) {
+            assert.equal(RULES['化學工程學系'][y].requiredElectiveCredits, 9);
             assert.equal(RULES['工業與資訊管理學系'][y].requiredElectiveCredits, 4);
         }
         const iimReqSum = REQUIRED['工業與資訊管理學系'][0].requiredElective.reduce((s, x) => s + x[1], 0);
@@ -201,6 +204,27 @@ describe('課程資料（catalog / history）', () => {
         for (const r of rules) {
             assert.ok(r.targetCode && r.required.length > 0);
         }
+    });
+    test('所有開課資料都有必選修標記，且歷年資料包含「必選」', () => {
+        const emptyCat = catalog.filter(c => !c.courseType).map(c => c.id);
+        const emptyHis = history.filter(c => !c.courseType).map(c => `${c.code}:${c.name}`);
+        assert.equal(emptyCat.length, 0, emptyCat.slice(0, 10).join(', '));
+        assert.equal(emptyHis.length, 0, emptyHis.slice(0, 10).join(', '));
+        const logic = history.find(c => c.code === 'E216401');
+        assert.ok(logic && logic.courseType === '必選', '歷年資料應保留 E216401 邏輯系統為必選');
+    });
+    test('resolveCatalogType 自動辨識「選修-必選」', () => {
+        const resolveAs = (deptName, entryYear, course) => {
+            app.ctx.__d = deptName;
+            app.ctx.__y = entryYear;
+            app.ctx.__c = course;
+            return app.run('(() => { const prevD = appData.deptName, prevY = appData.entryYear, prevDeg = appData.degree; appData.deptName = __d; appData.entryYear = __y; appData.degree = "bachelor"; try { return resolveCatalogType(__c); } finally { appData.deptName = prevD; appData.entryYear = prevY; appData.degree = prevDeg; } })()');
+        };
+        assert.equal(resolveAs('電機工程學系', 118, { dept: '電機系 EE', name: '邏輯系統', courseType: '必選' }), '選修-必選');
+        assert.equal(resolveAs('電機工程學系', 118, { dept: '電機系 EE', name: '電工實驗', courseType: '選修' }), '選修-本系');
+        assert.equal(resolveAs('建築學系 (四年制)', 118, { dept: '建築系 ARCH', name: '建築敘事', courseType: '必修' }), '選修-必選');
+        assert.equal(resolveAs('建築學系 (五年制)', 118, { dept: '建築系 ARCH', name: '建築敘事', courseType: '必修' }), '系定必修');
+        assert.equal(resolveAs('工業與資訊管理學系', 118, { dept: '工資系 IIM', name: '工業與資訊管理專題（一）', courseType: '選修' }), '選修-必選');
     });
 });
 
