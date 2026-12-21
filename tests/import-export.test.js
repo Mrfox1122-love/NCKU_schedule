@@ -34,6 +34,16 @@ const backup = (over = {}) => JSON.stringify({
 });
 
 describe('匯入：成功的情況', () => {
+    test('候選課匯入與重新載入後保留學期，無效或未指定的學期保持通用', () => {
+        const storage = makeStorage();
+        const app = freshApp(storage);
+        importText(app, backup({ wishlist: [
+            course('本學期', { semester: '一上' }), course('通用'), course('未知', { semester: '不存在' })
+        ] }));
+        for (const state of [app, freshApp(storage)]) {
+            assert.deepEqual(Array.from(state.run('appData.wishlist'), c => c.semester), ['一上', undefined, undefined]);
+        }
+    });
     test('合法備份會載入並寫入 localStorage', () => {
         const storage = makeStorage();
         const app = freshApp(storage);

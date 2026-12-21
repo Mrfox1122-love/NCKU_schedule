@@ -11,6 +11,37 @@ const detect = (courses, mode = 'semester') => {
 };
 const course = (id, day, periods, extra = {}) => ({ id, name: 'C' + id, slots: [{ day, periods }], ...extra });
 
+describe('候選課預覽', () => {
+    function preview(scheduled, item) {
+        const env = loadApp();
+        env.ctx.scheduled = scheduled;
+        env.ctx.candidate = item;
+        env.run('appData.semesters[appData.currentSemester] = scheduled; appData.wishlist = [candidate]');
+        const before = env.run('JSON.stringify(appData)');
+        const result = env.run('analyzeWishlistPreview(candidate)');
+        assert.equal(env.run('JSON.stringify(appData)'), before);
+        return result;
+    }
+    test('只顯示與候選相關的衝堂，學分排除暫定課', () => {
+        const result = preview([
+            course(1, 1, ['1'], { credits: 2 }), course(2, 1, ['1'], { credits: 1 }),
+            course(3, 6, ['B'], { credits: 3, isTentative: true })
+        ], course(4, 6, ['B'], { credits: 2 }));
+        assert.equal(result.credits, 3);
+        assert.equal(result.projected, 5);
+        assert.equal(result.conflicts.length, 1);
+        assert.equal(result.conflicts[0].severity, 'tentative');
+    });
+    test('區分單雙週、正式衝堂與已排課程', () => {
+        const scheduled = [course(1, 2, ['N'], { credits: 3, frequency: 'odd' })];
+        assert.equal(preview(scheduled, course(2, 2, ['N'], { frequency: 'even' })).conflicts.length, 0);
+        assert.equal(preview(scheduled, course(2, 2, ['N'])).conflicts[0].severity, 'hard');
+        const duplicate = preview(scheduled, course(2, 3, ['2'], { credits: 3, name: 'C1' }));
+        assert.equal(duplicate.duplicate, true);
+        assert.equal(duplicate.projected, 3);
+    });
+});
+
 describe('ConflictEngine.detect', () => {
     test('沒有課程 → 無衝突', () => {
         const r = detect([]);

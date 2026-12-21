@@ -1,0 +1,153 @@
+/* 規劃側欄 */
+.tf-planner-tools.tf-weekly-stats-strip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px;
+    margin: 0;
+}
+.tf-planner-tools .stats-metrics-group, .tf-plan-actions, .tf-plan-tabs, .tf-event-fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 0;
+}
+.tf-planner-tools .stats-metrics-group { padding-block: 4px; }
+.tf-planner-tools .stat-pill { flex-direction: column-reverse; gap: 3px; }
+.tf-planner-tools .pill-val { font-size: 1rem; font-variant-numeric: tabular-nums; }
+.tf-planner-tools .stat-pill + .stat-pill { border-left: 1px solid var(--tf-border-default); }
+.tf-plan-actions { grid-template-columns: 1fr 1fr; }
+.tf-plan-events, .tf-plan-tabs button {
+    background: transparent;
+    border: 0;
+    padding: 6px;
+    color: var(--tf-text-secondary);
+    font-size: var(--tf-text-sm);
+    border-radius: var(--tf-radius-md);
+    cursor: pointer;
+}
+.tf-plan-events { border: 1px dashed var(--tf-border-strong); }
+.tf-plan-events:hover, .tf-plan-tabs button:hover { background: var(--tf-surface-overlay); }
+.tf-course-card.tf-personal-event, .mobile-course-card.tf-personal-event {
+    background: var(--tf-status-success-bg) !important;
+    color: var(--tf-text-primary);
+    border-left: 3px solid var(--tf-status-success-light) !important;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+    font-size: var(--tf-text-xs);
+}
+.tf-personal-event small { color: var(--tf-status-success-light); }
+
+/* 讓課表決定兩欄的高度，候選多時只捲動清單。 */
+@media (min-width: 1025px) {
+    .tf-schedule-right-panel { align-self: stretch; }
+    .tf-wishlist-panel { flex: 1 0 auto; max-height: 620px; }
+    .tf-wishlist-cards-list { contain: size; flex: 1 0 180px; max-height: none; }
+    .tf-wishlist-card { flex-shrink: 0; }
+}
+
+/* 三種工具共用一個對話框 */
+.tf-plan-dialog { max-width: 740px; max-height: 91dvh; }
+.tf-plan-tabs { padding: 8px 14px; border-bottom: 1px solid var(--tf-border-default); }
+.tf-plan-tabs button { min-height: 34px; }
+.tf-plan-tabs [aria-pressed="true"] {
+    background: var(--tf-color-primary-subtle);
+    color: var(--tf-color-primary-light);
+    font-weight: var(--tf-weight-semibold);
+}
+#plannerBody { font-size: var(--tf-text-sm); overscroll-behavior: contain; overflow-wrap: anywhere; }
+#plannerBody > * { flex-shrink: 0; }
+#plannerBody .tf-btn { min-height: 32px; padding: 6px 12px; white-space: nowrap; }
+#plannerBody .tf-btn-primary { font-size: var(--tf-text-sm); min-height: 36px; }
+#plannerBody .modern-select, #plannerBody .modern-input {
+    height: 36px;
+    min-width: 0;
+    font: inherit;
+    background: var(--tf-surface-base);
+    padding: 5px 8px;
+    border: 1px solid var(--tf-border-default);
+    border-radius: var(--tf-radius-md);
+    color: var(--tf-text-primary);
+}
+#plannerBody label { display: flex; align-items: center; gap: 6px; }
+#plannerBody .tf-plan-row :is(input,select) { width: 95px; }
+#plannerBody input[type="checkbox"] { accent-color: var(--tf-color-primary); }
+.tf-plan-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.tf-plan-table :is(td,th) { text-align: center; padding: 6px 2px; border-bottom: 1px solid var(--tf-border-subtle); }
+.tf-plan-table thead, .tf-plan-table td[colspan] { font-size: var(--tf-text-xs); color: var(--tf-text-muted); }
+.tf-plan-table .is-selected { background: var(--tf-color-primary-subtle); color: var(--tf-color-primary-light); }
+.tf-plan-row, .tf-plan-checks, .tf-plan-items > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.tf-plan-items > div { padding: 10px 0; border-bottom: 1px solid var(--tf-border-default); }
+.tf-plan-items > div > span { flex: 1; min-width: 0; }
+.tf-plan-items small, .tf-suggestion small, .tf-plan-note, .tf-plan-candidates > div {
+    display: block;
+    font-size: var(--tf-text-xs);
+    color: var(--tf-text-muted);
+    line-height: 1.65;
+}
+.tf-plan-warning { color: var(--tf-status-warning-light); }
+.tf-plan-form, #smartResults, .tf-suggestion { display: grid; gap: 12px; }
+#plannerBody .tf-event-fields label, #eventForm > label { flex-direction: column; align-items: stretch; }
+.tf-event-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.tf-plan-checks { gap: 12px; }
+.tf-plan-candidates, .tf-suggestion {
+    background: var(--tf-surface-base);
+    border: 1px solid var(--tf-border-default);
+    border-radius: var(--tf-radius-md);
+    padding: 12px;
+}
+.tf-plan-candidates summary { cursor: pointer; }
+.tf-plan-candidates > :not(summary) { margin-top: 8px; }
+.tf-suggestion { gap: 4px; }
+.tf-suggestion .tf-plan-row { justify-content: space-between; }
+
+/* 精簡系統設定 */
+#settingsModal .settings-modal-body { gap: 0; padding-block: 4px 12px; }
+#settingsModal .settings-section, .tf-setting-group {
+    padding: 0;
+    gap: 0;
+    border-bottom: 1px solid var(--tf-border-default);
+    flex-shrink: 0;
+}
+#settingsModal .settings-accordion-header, .tf-setting-group summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 52px;
+    font-size: var(--tf-text-sm);
+    font-weight: var(--tf-weight-semibold);
+    cursor: pointer;
+}
+.tf-setting-group summary::-webkit-details-marker { display: none; }
+.tf-setting-group summary span {
+    color: var(--tf-text-muted);
+    font-size: var(--tf-text-xs);
+    font-weight: var(--tf-weight-regular);
+    flex: 1;
+}
+.tf-setting-group summary::after { content: '▼'; color: var(--tf-text-muted); font-size: .65rem; }
+.tf-setting-group[open] summary::after { transform: rotate(180deg); }
+.tf-setting-group > :not(summary) { margin-bottom: 12px; }
+.tf-setting-group > span { display: block; margin-top: 6px; }
+#settingsModal .settings-accordion-body.collapsed { display: none; }
+#settingsModal .settings-accordion-body:not(.collapsed) { margin: 0 0 14px; }
+#settingsModal #themeAccordionBody:not(.collapsed) { max-height: none; }
+#settingsModal .settings-version-footer { border: 0; margin: 0; padding-top: 12px; }
+
+@media (max-width: 600px) {
+    .tf-plan-dialog { width: calc(100vw - 16px); }
+    #plannerBody { padding: 12px 10px; gap: 10px; }
+    .tf-plan-tabs { padding-inline: 8px; gap: 2px; }
+    .tf-plan-tabs button { padding: 6px 2px; }
+    #plannerBody .tf-plan-table { font-size: .74rem; }
+    #plannerBody .tf-plan-table .tf-btn { padding-inline: 6px; }
+    .tf-event-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #plannerBody .tf-plan-checks { display: grid; grid-template-columns: 1fr 1fr; }
+    #plannerBody .tf-btn, .tf-plan-actions .tf-btn, .tf-plan-events { min-height: 38px; }
+    #plannerBody .compare-chip { padding-inline: 1px; }
+}

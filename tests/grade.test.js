@@ -25,6 +25,25 @@ describe('等第與績點對照（含邊界值）', () => {
     }
 });
 
+describe('成績頁與歷年趨勢的共用統計', () => {
+    const app = loadApp();
+    const summarize = courses => app.ctx.summarizeGrades(courses);
+    test('未結算與實際零分分開顯示', () => {
+        assert.equal(summarize([]).gpa, '—');
+        const zero = summarize([{ credits: 3, status: '未取得', score: 0 }]);
+        assert.equal(zero.gpa, '0.00');
+        assert.equal(zero.average, '0.0');
+    });
+    test('學分加權，排除抵免、暫定、零學分與未結算課程', () => {
+        const result = summarize([
+            { credits: 3, score: 90 }, { credits: 2, score: 60 },
+            { credits: 3, score: 100, status: '已抵免' }, { credits: 3, score: 100, isTentative: true },
+            { credits: 0, score: 70 }, { credits: 2, score: 80, status: '修讀中' }, { credits: 2, score: null }
+        ]);
+        assert.deepEqual({ ...result }, { credits: 5, gpa: '3.26', average: '78.0' });
+    });
+});
+
 describe('學期 GPA 與加權平均（經 calculateGraduation）', () => {
     let n = 0;
     const c = (credits, score, extra = {}) => ({ name: 'c' + (n++), credits, type: '系定必修', status: '已取得', score, ...extra });
