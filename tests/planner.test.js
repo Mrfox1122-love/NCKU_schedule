@@ -59,12 +59,83 @@ test('智慧排課同名或同課號只排一班，優先選擇連堂', () => {
     assert.equal(sim.results.length, 3);
 });
 
-test('大量候選時限制搜尋範圍，仍能保留互不衝堂的完整組合', () => {
+test('候選課互不衝堂時只給一組完整建議，不列出少幾門課的組合', () => {
     const { ctx } = loadApp();
-    const choices = Array.from({ length: 9 }, (_, i) => course(i + 1, 1, String(i + 1)));
+    const choices = Array.from({ length: 30 }, (_, i) => course(i + 1, 1 + i % 5, String(1 + Math.floor(i / 5))));
     const sim = ctx.suggestSchedules([], choices);
+    assert.equal(sim.limited, false);
+    assert.equal(sim.results.length, 1);
+    assert.equal(sim.results[0].added.length, 30);
+});
+
+test('可行組合過多時標示僅部分比較，每組都排滿且互不包含', () => {
+    const { ctx } = loadApp();
+    // 9 門課各有 3 個互相錯開的班別，共 3^9 種排法
+    const choices = Array.from({ length: 27 }, (_, i) => course(i + 1, 1 + i % 3, String(1 + Math.floor(i / 3)), { name: '科目' + Math.floor(i / 3) }));
+    const sim = ctx.suggestSchedules([], choices, { compact: true, fewerDays: true });
     assert.equal(sim.limited, true);
-    assert.equal(sim.results[0].added.length, 9);
+    assert.equal(sim.maxed, true);
+    assert.equal(sim.results.length, 3);
+    assert.ok(sim.results.every(r => r.added.length === 9));
+    const sets = sim.results.map(r => new Set(r.added.map(c => c.id)));
+    sets.forEach((a, i) => sets.forEach((b, j) => assert.ok(i === j || [...a].some(id => !b.has(id)))));
+});
+
+test('暫定課預設不佔時段也不擋同名課，可選擇避開', () => {
+    const { ctx } = loadApp();
+    const held = [course(1, 1, '23', { name: '微積分', isTentative: true })];
+    const choices = [course(2, 1, '3', { name: '微積分' })];
+    assert.equal(ctx.suggestSchedules(held, choices).results.length, 1);
+    const avoid = ctx.suggestSchedules(held, choices, { avoidTentative: true });
+    assert.equal(avoid.results.length, 0);
+    assert.match(avoid.rejected[0].reason, /衝堂/);
+});
+
+test('必排課優先於門數，無法全部排入時列出缺少的課', () => {
+    const { ctx } = loadApp();
+    const choices = [course(1, 1, '1'), course(2, 1, '2'), course(3, 1, '12'), course(4, 1, '23')];
+    assert.deepEqual(Array.from(ctx.suggestSchedules([], choices).results[0].added, c => c.id), [1, 2]);
+    const one = ctx.suggestSchedules([], choices, { must: [3] });
+    assert.ok(one.results.every(r => r.added.some(c => c.id === 3) && !r.missing.length));
+    const both = ctx.suggestSchedules([], choices, { must: [3, 4] });
+    assert.ok(both.results.every(r => r.missing.length === 1));
+    assert.equal(ctx.suggestSchedules([], [course(5, 1, '1')], { must: [5], noEarly: true }).rejected[0].must, true);
+});
+
+test('必排標記隨候選課保存，排入課表後移除', () => {
+    const { ctx } = loadApp();
+    const [marked, plain] = ctx.normalizeWishlist([{ ...course(1, 1, '1'), mustTake: true }, { ...course(2, 1, '2'), mustTake: 'x' }], []);
+    assert.equal(marked.mustTake, true);
+    assert.equal(plain.mustTake, undefined);
+    assert.equal(ctx.mergePlan([marked], [])[0].mustTake, undefined);
+});
+
+test('辨認其他學期已取得或抵免的課，不含未通過、修讀中與本學期', () => {
+    const { ctx } = loadApp();
+    ctx.appData.currentSemester = '二上';
+    ctx.appData.semesters = {
+        一上: [course(1, 1, '1', { name: '物理', status: '已取得' }), course(2, 1, '2', { name: '化學', status: '未取得' })],
+        一下: [course(3, 1, '1', { name: '英文', status: '已抵免' }), course(4, 1, '2', { name: '統計' })],
+        二上: [course(5, 1, '1', { name: '經濟', status: '已取得' })]
+    };
+    const find = name => ctx.takenSemester(course(9, 1, '1', { name }));
+    assert.deepEqual(['物 理', '化學', '英文', '統計', '經濟'].map(find), ['一上', '', '一下', '', '']);
+});
+
+test('今天的課包含個人行程；只有行程時也顯示，已結算學期不顯示', () => {
+    const { ctx } = loadApp();
+    const box = { hidden: true, innerHTML: '' };
+    ctx.document.getElementById = id => (id === 'todayCard' ? box : null);
+    ctx.appData.currentSemester = '一上';
+    ctx.appData.semesters['一上'] = [];
+    ctx.appData.planner = { 一上: { plans: {}, events: [1, 2, 3, 4, 5, 6, 7].map(day => ({ ...event, day, frequency: 'weekly' })) } };
+    ctx.renderTodayCard();
+    assert.equal(box.hidden, false);
+    assert.match(box.innerHTML, /社團/);
+    assert.match(box.innerHTML, /個人行程/);
+    ctx.appData.semesters['一上'] = [course(1, 1, '1', { status: '已取得', score: 80 })];
+    ctx.renderTodayCard();
+    assert.equal(box.hidden, true);
 });
 
 test('套用舊方案時保留正式成績和抵免，修改副本不會改到儲存的方案', () => {
