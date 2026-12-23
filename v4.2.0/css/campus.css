@@ -1,0 +1,61 @@
+/* 校園地圖與連堂趕課提醒 */
+.tf-countdown.is-rush { background: var(--tf-status-warning-bg); border-color: var(--tf-status-warning-border); }
+.tf-countdown.is-rush.is-late { background: var(--tf-status-danger-bg); border-color: var(--tf-status-danger-border); }
+.tf-map-open { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+#campusMapModal .course-detail-card { max-width: 1120px; height: min(760px, 92vh); height: min(760px, 92dvh); }
+.tf-map-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+.tf-map-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+#campusMapCanvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#campusMapCanvas:active { cursor: grabbing; }
+#campusMapCanvas:focus-visible { outline: 2px solid var(--tf-color-primary); outline-offset: -2px; }
+.tf-map-tools { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.tf-map-tools button {
+    min-width: 40px; height: 36px; padding: 0 8px; font: inherit; font-size: var(--tf-text-sm); cursor: pointer;
+    color: var(--tf-text-primary); background: var(--tf-surface-modal); border: 1px solid var(--tf-border-strong); border-radius: var(--tf-radius-md);
+}
+.tf-map-info {
+    position: absolute; left: 10px; bottom: 26px; max-width: min(360px, calc(100% - 20px)); padding: 8px 12px;
+    display: flex; flex-direction: column; gap: 3px; font-size: var(--tf-text-xs); line-height: 1.5;
+    color: var(--tf-text-secondary); background: var(--tf-surface-modal); border: 1px solid var(--tf-border-strong); border-radius: var(--tf-radius-md);
+}
+.tf-map-info[hidden] { display: none; }
+.tf-map-info b { font-size: var(--tf-text-sm); color: var(--tf-text-primary); }
+.tf-map-info .is-found { font-size: var(--tf-text-sm); color: var(--tf-text-primary); }
+.tf-map-info .is-check { color: var(--tf-text-muted); }
+.tf-map-credit { position: absolute; left: 0; bottom: 0; padding: 2px 8px; font-size: 0.68rem; color: var(--tf-text-secondary); background: var(--tf-surface-modal); }
+.tf-map-credit a { color: inherit; }
+.tf-map-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 12px; overflow-y: auto; border-left: 1px solid var(--tf-border-default); }
+.tf-map-side input { width: 100%; box-sizing: border-box; }
+.tf-map-days { display: flex; gap: 4px; }
+.tf-map-days button {
+    position: relative; flex: 1; min-height: 34px; padding: 0 2px; font: inherit; font-size: var(--tf-text-sm); cursor: pointer;
+    color: var(--tf-text-secondary); background: transparent; border: 1px solid var(--tf-border-default); border-radius: var(--tf-radius-md);
+}
+.tf-map-days button[aria-pressed="true"] { color: var(--tf-text-primary); font-weight: var(--tf-weight-semibold); background: var(--tf-color-primary-subtle); border-color: var(--tf-color-primary-border); }
+.tf-map-days .has-rush::after { content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--tf-status-warning); }
+.tf-map-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.tf-map-class { display: flex; gap: 8px; align-items: flex-start; font-size: var(--tf-text-sm); color: var(--tf-text-primary); }
+.tf-map-class small { display: block; margin-top: 2px; font-size: var(--tf-text-xs); color: var(--tf-text-muted); }
+.tf-map-num { flex: none; width: 20px; height: 20px; display: grid; place-items: center; font-size: var(--tf-text-xs); font-weight: var(--tf-weight-semibold); color: var(--tf-text-primary); border: 1px solid var(--tf-color-primary-border); background: var(--tf-color-primary-subtle); border-radius: 50%; }
+.tf-map-leg {
+    width: 100%; padding: 7px 10px; font: inherit; font-size: var(--tf-text-xs); line-height: 1.5; text-align: left; cursor: pointer;
+    color: var(--tf-text-secondary); background: var(--tf-surface-sunken); border: 1px solid var(--tf-border-default); border-radius: var(--tf-radius-md);
+}
+.tf-map-leg:disabled { cursor: default; }
+.tf-map-leg b { color: var(--tf-text-primary); }
+.tf-map-leg.is-late { background: var(--tf-status-danger-bg); border-color: var(--tf-status-danger-border); }
+.tf-map-leg.is-tight { background: var(--tf-status-warning-bg); border-color: var(--tf-status-warning-border); }
+.tf-map-leg[aria-pressed="true"] { outline: 2px solid var(--tf-color-primary); outline-offset: -1px; }
+.tf-map-empty, .tf-map-note { margin: 0; font-size: var(--tf-text-xs); line-height: 1.6; color: var(--tf-text-muted); }
+.tf-map-note { margin-top: auto; }
+
+@media (max-width: 768px) {
+    #campusMapModal .course-detail-card { height: 94vh; height: 94dvh; }
+    .tf-map-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 46%); }
+    .tf-map-side { border-left: 0; border-top: 1px solid var(--tf-border-default); }
+    .tf-map-tools button { height: 40px; }
+    .tf-map-days button { min-height: 40px; }
+}
+
+.tf-today-map { padding: 4px 6px; font: inherit; color: var(--tf-color-primary-light); background: none; border: 0; cursor: pointer; }
