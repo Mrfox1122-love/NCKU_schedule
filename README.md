@@ -125,6 +125,7 @@ python -m http.server 8000
 ## 資料與隱私
 
 - 所有課表、成績與設定只存在瀏覽器的 LocalStorage，不會上傳到任何伺服器。
+- 網站使用 Cloudflare Web Analytics 做匿名流量統計（頁面網址、來源網站、瀏覽器與裝置、載入速度），不使用 Cookie，也不包含課表與成績。
 - 清除瀏覽器資料或更換裝置前，請先到設定頁**匯出 JSON 備份**。
 - 匯入的資料會經過格式檢查與跳脫處理；`tests/fixtures/security.json` 是用來測試 XSS 防護的惡意資料範例，請勿當成一般備份使用。
 
@@ -260,7 +261,7 @@ location.reload();
 - 檔案使用 CRLF 換行，請保持一致。
 - `index.html` 的腳本一律加 `defer`（平行下載、依序執行，首次載入快很多）；只有 `boot.js` 與 `inline-styles.js` 必須在 `<head>` 同步載入。新增腳本要同時加到 `index.html` 與 `sw.js`，並維持原本的載入順序。
 - 插入畫面的文字一律經過 `escapeHTML()`。
-- **不使用行內事件與行內 `<script>`**：內容安全政策（CSP）的 `script-src` 只允許自己的檔案（沒有 `unsafe-inline`、`unsafe-eval`）。畫面模板請寫 `data-onclick="fn('x')"`、`data-onchange`、`data-oninput`、`data-onkeydown`，不要寫 `onclick=`；`js/core/actions.js` 用一個不使用 eval 的小型解析器執行它們。
+- **不使用行內事件與行內 `<script>`**：內容安全政策（CSP）的 `script-src` 只允許自己的檔案與 Cloudflare 流量統計（`static.cloudflareinsights.com`，回傳位址 `cloudflareinsights.com` 列在 `connect-src`；沒有 `unsafe-inline`、`unsafe-eval`）。畫面模板請寫 `data-onclick="fn('x')"`、`data-onchange`、`data-oninput`、`data-onkeydown`，不要寫 `onclick=`；`js/core/actions.js` 用一個不使用 eval 的小型解析器執行它們。
   - 可用寫法：呼叫全域函式或全域物件的方法、字串／數字／布林參數、`this.value`、`this.dataset.x`、`event`、`return fn(...)`、`event.stopPropagation()`、`document.getElementById('x').click()`；其他寫法會被拒絕。
   - 被呼叫的函式必須掛在 `window` 上：功能模組請列進檔案最後的 `TimeFlow.expose(...)`（見下方「模組與相依性」）。`npm test` 會檢查每個 `data-on*` 都能解析、呼叫的名稱確實存在。
 - **模組與相依性**（`npm test` 的 `tests/dependencies.test.js` 會檢查）：

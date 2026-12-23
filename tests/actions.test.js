@@ -286,10 +286,8 @@ describe('內容安全政策（CSP）', () => {
     const csp = (html.match(/Content-Security-Policy"\s+content="([^"]*)"/) || [])[1] || '';
     const directive = name => (csp.match(new RegExp(`${name}\\s+([^;]*)`)) || [])[1] || '';
 
-    test('script-src 只允許自己的檔案，沒有 unsafe-inline / unsafe-eval', () => {
-        const v = directive('script-src');
-        assert.match(v, /'self'/);
-        assert.doesNotMatch(v, /unsafe-inline|unsafe-eval|https?:|\*/);
+    test('script-src 只允許自己的檔案與 Cloudflare 流量統計，沒有 unsafe-inline / unsafe-eval', () => {
+        assert.equal(directive('script-src').trim(), "'self' https://static.cloudflareinsights.com");
     });
     test('index.html 沒有行內 <script>', () => {
         const inline = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].filter(m => m[1].trim());
@@ -298,9 +296,9 @@ describe('內容安全政策（CSP）', () => {
     test('沒有 javascript: 網址', () => {
         assert.doesNotMatch(html, /href\s*=\s*["']\s*javascript:/i);
     });
-    test('其他來源維持最小：object-src none、base-uri self、connect-src self', () => {
+    test('其他來源維持最小：object-src none、base-uri self、connect-src 只有本站與統計回傳位址', () => {
         assert.match(directive('object-src'), /'none'/);
         assert.match(directive('base-uri'), /'self'/);
-        assert.match(directive('connect-src'), /^'self'\s*$/);
+        assert.equal(directive('connect-src').trim(), "'self' https://cloudflareinsights.com");
     });
 });
