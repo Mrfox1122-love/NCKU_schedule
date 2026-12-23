@@ -283,3 +283,29 @@ describe('course：編輯保留來源欄位與非常規學分', () => {
         assert.equal(customOpts.length, 0, '儲存完成 cancelEdit 後應清掉暫時新增的學分選項');
     });
 });
+
+describe('合開課：歷年資料的開課單位', () => {
+    const app = loadApp();
+    for (const f of ['catalog-data.js', 'history-data.js']) {
+        vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/discover', f), 'utf8'), app.ctx);
+    }
+    const typeOf = (dept, code) => {
+        app.ctx.__dept = dept;
+        app.ctx.__code = code;
+        return app.run('appData.deptName = __dept; resolveCatalogType(COURSE_HISTORY.find(c => c.code === __code))');
+    };
+
+    test('電路學（一）同時掛在產業聯盟時，仍算電機系必修，其他系則為外系', () => {
+        const c = app.ctx.COURSE_HISTORY.find(r => r.code === 'E221110');
+        assert.ok(c.dept.startsWith('電機系'));
+        assert.equal(typeOf('電機工程學系', 'E221110'), '系定必修');
+        assert.equal(typeOf('歷史學系', 'E221110'), '選修-外系');
+    });
+    test('合開課對每個掛名的學系都算本系課程，並採用該系的必選修', () => {
+        app.ctx.__c = { name: '測試合開課', dept: '電機系 EE', courseType: '必修', baseType: '', alsoListed: [{ dept: '資訊系 CSIE', courseType: '選修' }] };
+        const type = dept => { app.ctx.__dept = dept; return app.run('appData.deptName = __dept; resolveCatalogType(__c)'); };
+        assert.equal(type('電機工程學系'), '系定必修');
+        assert.equal(type('資訊工程學系'), '選修-本系');
+        assert.equal(type('歷史學系'), '選修-外系');
+    });
+});
