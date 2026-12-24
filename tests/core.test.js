@@ -44,6 +44,30 @@ describe('sanitizeURL', () => {
     });
 });
 
+describe('外部課程連結確認', () => {
+    test('外站顯示來源，由確認按鈕控制開啟；安全的官方連結可直接開啟', () => {
+        const external = call('renderCourseLink("https://example.com/course", "課程")');
+        assert.match(external, /<button[^>]+data-onclick="openCourseLink\(this.dataset.url\)"/);
+        assert.match(external, /example\.com/);
+        assert.doesNotMatch(external, /href=/);
+        assert.match(call('renderCourseLink("https://class-qry.acad.ncku.edu.tw/", "大綱")'), /<a .*rel="noopener noreferrer"/);
+        assert.match(call('renderCourseLink("http://class-qry.acad.ncku.edu.tw/", "大綱")'), /<button/);
+        assert.equal(call('renderCourseLink("https://example-user@example.com/", "課程")'), '');
+    });
+
+    test('只有同意確認後才開啟外站，並使用 noopener 和 noreferrer', () => {
+        const app = loadApp();
+        const opened = [];
+        app.ctx.open = (...args) => opened.push(args);
+        app.ctx.confirm = () => false;
+        app.run('openCourseLink("https://example.com/course")');
+        assert.deepEqual(opened, []);
+        app.ctx.confirm = () => true;
+        app.run('openCourseLink("https://example.com/course")');
+        assert.deepEqual(opened, [['https://example.com/course', '_blank', 'noopener,noreferrer']]);
+    });
+});
+
 describe('normalizeCourseData（匯入資料清洗）', () => {
     const norm = c => call('normalizeCourseData(__in)', { __in: c });
 

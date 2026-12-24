@@ -198,6 +198,14 @@ describe('course：編輯保留來源欄位與非常規學分', () => {
         });
         const dummy = makeNode();
 
+        const scoreClasses = new Set();
+        const scoreGroup = {
+            style: {},
+            classList: {
+                toggle: (name, on) => { if (on) scoreClasses.add(name); else scoreClasses.delete(name); },
+                remove: name => scoreClasses.delete(name)
+            }
+        };
         Object.assign(els, {
             courseDetailModal: detailModal,
             modalCourseName: makeNode(),
@@ -225,7 +233,7 @@ describe('course：編輯保留來源欄位與非常規學分', () => {
             courseColor: makeField('#2563eb'),
             courseStatusMode: makeField('修讀中'),
             courseScore: makeField(),
-            courseScoreInputGroup: dummy,
+            scoreInputGroup: scoreGroup,
             courseFreqGroup: dummy,
             slotItemsList: makeNode(),
             slotInputsArea: dummy,
@@ -281,6 +289,15 @@ describe('course：編輯保留來源欄位與非常規學分', () => {
         assert.equal(saved.source, '找課（115-1）');
         assert.equal(saved.notes, '已確認實習分組');
         assert.equal(customOpts.length, 0, '儲存完成 cancelEdit 後應清掉暫時新增的學分選項');
+
+        // 隱私模式：只遮已存的成績，沒有成績的課與新課程要看得到分數欄
+        els.btnModalEdit.onclick();
+        assert.equal(scoreClasses.has('tf-grade-private'), false);
+        app.run(`Object.assign(appData.semesters['一上'][0], { status: '已取得', score: 92 })`);
+        els.btnModalEdit.onclick();
+        assert.equal(scoreClasses.has('tf-grade-private'), true);
+        app.run('cancelEdit()');
+        assert.equal(scoreClasses.has('tf-grade-private'), false);
     });
 });
 

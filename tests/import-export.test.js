@@ -84,6 +84,19 @@ describe('匯入：成功的情況', () => {
         importText(app, backup({ semesterOrder: ['二上', '一下', '一上'], semesters: { 二上: [], 一下: [], 一上: [] } }));
         assert.equal(app.run('appData.semesterOrder.join()'), '一上,一下,二上');
     });
+    test('學期清單與資料合併後會去重，保留合法的空白學期', () => {
+        const app = freshApp();
+        importText(app, backup({ semesterOrder: [' 一上 ', '一上', ' 一下', '二上', '二上'] }));
+        assert.equal(app.run('appData.semesterOrder.join()'), '一上,一下,二上');
+        assert.equal(app.run('appData.semesters.二上.length'), 0);
+    });
+    test('學期名稱只差空白時合併課程：不漏課、不重複，id 不相撞', () => {
+        const app = freshApp();
+        const a = course('A', { id: 1 });
+        importText(app, backup({ semesters: { 一上: [a], ' 一上 ': [a, course('B', { id: 1 }), course('C', { id: 2 })] } }));
+        assert.equal(app.run("appData.semesters['一上'].map(c => c.name).join()"), 'A,B,C');
+        assert.equal(app.run("new Set(appData.semesters['一上'].map(c => c.id)).size"), 3);
+    });
     test('currentSemester 不在學期清單時改用第一個學期', () => {
         const app = freshApp();
         importText(app, backup({ currentSemester: '九下' }));
@@ -119,6 +132,12 @@ describe('匯入：拒絕與防護', () => {
         for (let i = 1; i <= 17; i++) semesters[`${i}上`] = [];
         importText(app, JSON.stringify({ semesters }));
         assert.ok(app.alerts.some(a => a.includes('超過系統上限')));
+    });
+    test('學期上限適用於清單與資料合併後的學期數', () => {
+        const app = freshApp();
+        importText(app, backup({ semesterOrder: Array.from({ length: 15 }, (_, i) => `${i + 1}上`) }));
+        assert.ok(app.alerts.some(a => a.includes('超過系統上限')));
+        assert.equal(app.run('appData.semesters.一上.length'), 0);
     });
     test('單學期超過 40 門課只保留前 40 門；候選課最多 60', () => {
         const app = freshApp();
@@ -167,6 +186,22 @@ describe('匯入：拒絕與防護', () => {
 });
 
 describe('持久化（localStorage）', () => {
+    test('匯入無法寫入時保留舊狀態，且不通知畫面資料已替換', () => {
+        const storage = makeStorage();
+        const app = freshApp(storage);
+        importText(app, backup({ deptName: '目前科系' }));
+        const original = storage.getItem('timeflow_data');
+        app.alerts.length = 0;
+        const events = [];
+        app.run('TimeFlowStore').on('data-replaced', () => events.push('replaced'));
+        storage.setItem = () => { throw new Error('quota'); };
+        importText(app, backup({ deptName: '另一科系' }));
+        assert.equal(storage.getItem('timeflow_data'), original);
+        assert.equal(app.run('appData.deptName'), '目前科系');
+        assert.deepEqual(events, []);
+        assert.equal(app.alerts.length, 1);
+        assert.match(app.alerts[0], /無法儲存/);
+    });
     test('saveData → 重新載入後還在', () => {
         const storage = makeStorage();
         const a = freshApp(storage);

@@ -44,6 +44,29 @@ describe('成績頁與歷年趨勢的共用統計', () => {
     });
 });
 
+test('隱私模式省略報表與 Excel 的個別分數、等第及 GPA', () => {
+    const app = loadApp();
+    let privateMode = false;
+    const report = {};
+    app.ctx.document.body = { classList: { contains: name => privateMode && name === 'tf-privacy-mode' } };
+    app.ctx.document.getElementById = id => id === 'reportPrintArea' ? report : null;
+    app.run(`appData.semesters.一上 = [normalizeCourseData({ name: '成績測試', credits: 3, status: '已取得', score: 87.25 })]`);
+
+    app.run('generateReportContent()');
+    assert.match(report.innerHTML, /87\.25 \(A\)/);
+    assert.equal(app.run('window.__reportXlsx.collectRows()[0].score'), 87.25);
+
+    privateMode = true;
+    app.run('generateReportContent()');
+    assert.match(report.innerHTML, /隱私模式已隱藏/);
+    assert.match(report.innerHTML, /成績測試/);
+    assert.doesNotMatch(report.innerHTML, /87\.25|學期 GPA：/);
+    const row = app.run('window.__reportXlsx.collectRows()[0]');
+    assert.equal(row.score, null);
+    assert.equal(row.letter, '');
+    assert.equal(row.gp, null);
+});
+
 describe('學期 GPA 與加權平均（經 calculateGraduation）', () => {
     let n = 0;
     const c = (credits, score, extra = {}) => ({ name: 'c' + (n++), credits, type: '系定必修', status: '已取得', score, ...extra });
