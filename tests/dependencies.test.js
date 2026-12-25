@@ -13,7 +13,7 @@ const byRel = new Map(files.map(f => [f.rel, f]));
 // 共用核心：只依賴瀏覽器與彼此（依載入順序），不可引用任何功能模組
 const CORE = [
     'js/core/boot.js', 'js/core/inline-styles.js', 'js/core/sw-register.js',
-    'js/core/security.js', 'js/core/actions.js', 'js/core/store.js', 'js/core/modal.js', 'js/core/a11y.js',
+    'js/core/security.js', 'js/core/actions.js', 'js/core/store.js', 'js/core/modal.js', 'js/core/search-picker.js', 'js/core/a11y.js',
     'js/core/notify.js', 'js/core/icons.js', 'js/core/config.js', 'js/core/data.js'
 ];
 // 以 window.X = window.X || {} 方式累加註冊的共用資料表，允許多個檔案宣告
