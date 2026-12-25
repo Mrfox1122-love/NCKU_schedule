@@ -81,6 +81,12 @@ describe('限修條件', () => {
         assert.equal(status(['限某種沒看過的寫法'], EE2), 'unknown');
     });
 
+    test('校課程依選課公告第 2 階段才開放', () => {
+        const closed = deptSeq => check({ dept: 'x', restrictions: [], deptSeq }, { user: EE2 }).firstStageClosed;
+        assert.deepEqual(['A3-101', 'A4-001', 'A6-001', 'AA-001', 'AH-101', 'A1-701'].map(closed), Array(6).fill(true));
+        assert.deepEqual(['A1-101', 'A1-501', 'A2-001', 'A7-001', 'A9-101', 'E2-001', ''].map(closed), Array(7).fill(false));
+    });
+
     test('目前課程資料的每一種限修寫法都認得（只有學校漏寫年級的除外）', () => {
         setUser(EE2);
         const odd = JSON.parse(app.run(`JSON.stringify([...new Set(COURSE_CATALOG.flatMap(c => (c.restrictions || [])
@@ -178,6 +184,8 @@ describe('選課倒數', () => {
         assert.match(at('2027-01-22T12:00:00', 2).detail, /你的年級：1\/26 上午/);
         assert.ok(!at('2027-01-22T12:00:00').detail.includes('年級'));
         assert.ok(!at('2027-01-27T12:00:00', 2).detail.includes('年級'));
+        assert.match(at('2027-01-22T12:00:00', "'master'").detail, /研究生：1\/27 09:00 起/);
+        assert.equal(at('2027-01-16T12:00:00', "'master'").name, '第 2 階段選課');
     });
 
     test('退選只在截止前兩週提醒，全部結束後不顯示', () => {

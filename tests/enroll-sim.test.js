@@ -12,6 +12,235 @@ const course = (name, day, periods, extra = {}) => ({ id: ++seq, name, credits: 
 const group = (name, options, extra = {}) => ({ id: name, name, optional: false, options, ...extra });
 const plain = x => JSON.parse(JSON.stringify(x));
 
+describe('選課結果對帳', () => {
+    async function setup() {
+        const a = loadApp();
+        const views = Object.fromEntries(['enrollListBody', 'enrollResultSummary', 'btnApplyEnrollResults',
+            'btnSimulateEnrollResults', 'enrollSimBody'].map(id => [id, {}]));
+        a.ctx.document.getElementById = id => views[id] || null;
+        a.run('ModalManager.open = () => {};');
+        a.ctx.loadCourseCatalog = () => Promise.resolve();
+        const toasts = [];
+        a.ctx.showToast = (message, options) => toasts.push({ message, ...options });
+        a.run(`
+            appData.currentSemester = '一上';
+            appData.semesters['一上'] = [
+                { id: 1, catalogId: 'first', name: '電路學', credits: 3, slots: [{ day: 1, periods: ['1'] }] },
+                { id: 2, name: '工程數學', credits: 3, slots: [{ day: 2, periods: ['1'] }], isTentative: true },
+                { id: 3, name: '已結算', credits: 1, status: '已取得', score: 90 },
+                { id: 4, name: '待確認', credits: 1, slots: [{ day: 3, periods: ['1'] }] }
+            ];
+            appData.wishlist = [
+                { id: 11, catalogId: 'first', name: '電路學', credits: 3, slots: [{ day: 1, periods: ['1'] }] },
+                { id: 12, catalogId: 'clash', name: '電路學', credits: 3, slots: [{ day: 2, periods: ['1'] }] },
+                { id: 13, catalogId: 'backup', name: '電路學', credits: 3, slots: [{ day: 3, periods: ['1'] }] },
+                { id: 14, name: '自訂課', credits: 2, slots: [] }
+            ];
+            appData.enrollPlans = { '一上': { groups: [{ id: 'g1', name: '電路學', options: ['11', '12', '13'] }] } };
+            openEnrollList();
+        `);
+        await Promise.resolve();
+        a.run(`toggleEnrollReconciliation(); setEnrollResult('catalog:first', 'rejected'); setEnrollResult('p:2', 'selected');`);
+        return { a, views, toasts };
+    }
+
+    test('同課不同班可對帳，備案排除落選和已確認課的衝堂', async () => {
+        const { a, views } = await setup();
+        assert.deepEqual(plain(a.run(`buildEnrollList().wishes.map(row => row.course.id)`)), [12, 13, 14]);
+        assert.match(views.enrollResultSummary.textContent, /已選上 1 門、3 學分 · 原課表 4 學分/);
+        a.run('openEnrollSim(true)');
+        assert.deepEqual(plain(a.run('enrollLastResults[0].courses.map(c => c.id)')), [13]);
+        assert.match(views.enrollSimBody.innerHTML, /對帳結果：未選上/);
+        assert.doesNotMatch(views.enrollSimBody.innerHTML, /排入此組合/);
+        a.run('openEnrollSim()');
+        assert.match(views.enrollSimBody.innerHTML, /排入此組合/);
+    });
+
+    test('套用後保留待確認與已結算課，更新班別和對帳結果可隨備份還原', async () => {
+        const { a, toasts } = await setup();
+        a.run(`setEnrollResult('catalog:backup', 'selected'); setEnrollResult('w:14', 'selected'); applyEnrollResults();`);
+        const after = plain(a.run(`appData.semesters['一上']`));
+        assert.deepEqual(after.map(c => c.name), ['工程數學', '已結算', '待確認', '電路學', '自訂課']);
+        assert.equal(after[0].isTentative, false);
+        assert.equal(after[1].score, 90);
+        assert.equal(after[3].catalogId, 'backup');
+        assert.equal(a.run(`buildEnrollList().wishes.find(r => r.key === 'catalog:first').result`), 'rejected');
+        const stored = plain(a.run(`normalizeImportedAppData(appData).enrollPlans['一上'].results`));
+        assert.equal(stored[`p:${after[4].id}`], 'selected');
+        assert.equal(stored['w:14'], undefined);
+        toasts.at(-1).onAction();
+        assert.deepEqual(plain(a.run(`appData.semesters['一上'].map(c => c.id)`)), [1, 2, 3, 4]);
+        assert.equal(a.run(`appData.enrollPlans['一上'].results['w:14']`), 'selected');
+    });
+
+    test('存檔失敗時保留原課表和候選清單', async () => {
+        const { a } = await setup();
+        const before = a.run('JSON.stringify(appData)');
+        a.run('TimeFlowStore.setPersister(() => false); applyEnrollResults();');
+        assert.equal(a.run('JSON.stringify(appData)'), before);
+    });
+
+    test('批次確認保留已標記結果，已套用的志願組不再推薦其他課', async () => {
+        const { a, views } = await setup();
+        a.run(`
+            appData.enrollPlans['一上'].groups[0].options.push('14');
+            markPlannedSelected();
+            setEnrollResult('w:14', 'selected');
+            applyEnrollResults();
+            openEnrollSim(true);
+        `);
+        assert.equal(a.run(`appData.enrollPlans['一上'].results['p:4']`), 'selected');
+        assert.equal(a.run(`appData.enrollPlans['一上'].results['catalog:first']`), 'rejected');
+        assert.match(views.enrollSimBody.innerHTML, /這組已選上/);
+        assert.match(views.enrollSimBody.innerHTML, /目前沒有待補選的志願組/);
+    });
+});
+
+describe('選課結果對帳：備案重算與體育', () => {
+    async function open(planned, wishes, groups = []) {
+        const a = loadApp();
+        const views = Object.fromEntries(['enrollListBody', 'enrollResultSummary', 'btnApplyEnrollResults',
+            'btnSimulateEnrollResults', 'enrollSimBody'].map(id => [id, {}]));
+        const alerts = [];
+        a.ctx.document.getElementById = id => views[id] || null;
+        a.ctx.alert = message => alerts.push(message);
+        a.ctx.showToast = () => {};
+        a.ctx.loadCourseCatalog = () => Promise.resolve();
+        a.ctx.__in = { planned, wishes, groups };
+        a.run(`
+            ModalManager.open = () => {};
+            appData.currentSemester = '一上';
+            appData.semesters['一上'] = __in.planned.map(normalizeCourseData);
+            appData.wishlist = __in.wishes.map(normalizeCourseData);
+            appData.enrollPlans = { '一上': { groups: __in.groups } };
+        `);
+        const reconcile = async () => {
+            a.run('openEnrollList()');
+            await Promise.resolve();
+            a.run('toggleEnrollReconciliation()');
+        };
+        await reconcile();
+        const results = () => plain(a.run(`Object.fromEntries([...buildEnrollList().planned, ...buildEnrollList().wishes].map(r => [r.name, r.result]))`));
+        const names = () => plain(a.run(`appData.semesters['一上'].map(c => c.name)`));
+        return { a, views, alerts, reconcile, results, names };
+    }
+    const c = (id, name, day, extra = {}) => ({ id, name, credits: 2, status: '修讀中', slots: [{ day, periods: ['1'] }], ...extra });
+    const g1 = options => [{ id: 'g1', name: '通識一門', optional: false, options }];
+
+    for (const [label, place] of [['排入此組合', 'openEnrollSim(); applyEnrollCombo(0)'], ['候選課直接排入', 'addWishlistToSchedule(11)']]) {
+        test(`${label}後選上，同組課名不同的課不再推薦`, async () => {
+            const t = await open([], [c(11, '通識甲', 1), c(12, '通識乙', 2)], g1(['11', '12']));
+            t.a.run(place);
+            assert.deepEqual(t.names(), ['通識甲']);
+            await t.reconcile();
+            t.a.run(`setEnrollResult(buildEnrollList().planned[0].key, 'selected'); appData.enrollPlans = normalizeEnrollPlans(appData.enrollPlans); openEnrollSim(true)`);
+            assert.match(t.views.enrollSimBody.innerHTML, /目前沒有待補選的志願組/);
+        });
+    }
+
+    test('待確認的已排課程會提醒，並標出與備案衝堂', async () => {
+        const t = await open([c(1, '甲課', 1), c(2, '乙課', 2)], [c(11, '備案課', 2)], g1(['11']));
+        t.a.run(`setEnrollResult('p:1', 'rejected'); openEnrollSim(true)`);
+        assert.match(t.views.enrollSimBody.innerHTML, /還有 1 門已排課程待確認：乙課/);
+        assert.match(t.views.enrollSimBody.innerHTML, /與待確認的 乙課 衝堂/);
+        t.a.run(`setEnrollResult('p:2', 'rejected'); openEnrollSim(true)`);
+        assert.doesNotMatch(t.views.enrollSimBody.innerHTML, /待確認/);
+    });
+
+    test('全部落選的課另外列出，其他課仍有備案', async () => {
+        const t = await open([c(1, '甲課', 1)], [c(11, '其他課', 2)]);
+        t.a.run(`setEnrollResult('p:1', 'rejected'); applyEnrollResults(); openEnrollSim(true)`);
+        assert.match(t.views.enrollSimBody.innerHTML, /沒有備案可選：甲課/);
+        assert.deepEqual(plain(t.a.run('enrollLastResults[0].courses.map(c => c.name)')), ['其他課']);
+    });
+
+    test('兩門都選上：同名不同課號可更新，課號相同或另一門待確認則不行', async () => {
+        for (const [code, other, ok] of [['B2', 'selected', true], ['B1', 'selected', false], ['B2', 'pending', false]]) {
+            const t = await open([c(1, '專題討論', 1, { code: 'B1', catalogId: 'a' })], [c(11, '專題討論', 2, { code, catalogId: 'b' })]);
+            t.a.run(`setEnrollResult('catalog:a', '${other}'); setEnrollResult('catalog:b', 'selected'); applyEnrollResults()`);
+            assert.equal(t.names().length, ok ? 2 : 1);
+            assert.equal(t.alerts.length, ok ? 0 : 1);
+        }
+    });
+
+    const pe = (id, name, day) => c(id, name, day, { type: '體育', credits: 0, code: 'A' + id });
+    test('體育選上一門，其他體育自動標為未選上，改選另一門會跟著換', async () => {
+        const t = await open([pe(1, '羽球與專項體能', 1), c(2, '微積分', 3)], [pe(11, '桌球與專項體能', 2)]);
+        t.a.run(`setEnrollResult('p:1', 'selected')`);
+        assert.deepEqual(t.results(), { 羽球與專項體能: 'selected', 微積分: 'pending', 桌球與專項體能: 'rejected' });
+        t.a.run(`setEnrollResult('w:11', 'selected')`);
+        assert.deepEqual(t.results(), { 羽球與專項體能: 'rejected', 微積分: 'pending', 桌球與專項體能: 'selected' });
+        t.a.run('applyEnrollResults()');
+        assert.deepEqual(t.names(), ['微積分', '桌球與專項體能']);
+    });
+
+    test('批次確認遇到兩門待確認的體育時略過，其他課照常標記', async () => {
+        const t = await open([pe(1, '羽球', 1), pe(2, '桌球', 2), c(3, '微積分', 3)], []);
+        t.a.run('markPlannedSelected()');
+        assert.deepEqual(t.results(), { 羽球: 'pending', 桌球: 'pending', 微積分: 'selected' });
+    });
+
+    test('備份裡同時有兩門體育選上時，擋下更新', async () => {
+        const t = await open([pe(1, '羽球', 1)], [pe(11, '桌球', 2)]);
+        t.a.run(`appData.enrollPlans['一上'].results = { 'p:1': 'selected', 'w:11': 'selected' }; applyEnrollResults()`);
+        assert.deepEqual(t.names(), ['羽球']);
+        assert.match(t.alerts[0], /體育每學期限 1 科/);
+    });
+
+    const lang = (id, name, day, deptSeq) => c(id, name, day, { deptSeq, code: 'A' + id });
+    test('英文模組限 1 科：第二門選上時，可改選或保留加簽的那門', async () => {
+        for (const both of [true, false]) {
+            const t = await open([lang(1, '基礎學術英文', 1, 'A1-101')], [lang(11, '基礎英文寫作', 2, 'A1-205'), lang(12, '日文（二）', 3, 'A1-501')]);
+            t.a.run(`setEnrollResult('p:1', 'selected')`);
+            assert.deepEqual(t.results(), { 基礎學術英文: 'selected', 基礎英文寫作: 'rejected', '日文（二）': 'pending' });
+            t.a.ctx.confirm = () => both;
+            t.a.run(`setEnrollResult('w:11', 'selected')`);
+            assert.equal(t.results().基礎學術英文, both ? 'selected' : 'rejected');
+            t.a.ctx.confirm = () => true;
+            t.a.run('applyEnrollResults()');
+            assert.deepEqual(t.names(), both ? ['基礎學術英文', '基礎英文寫作'] : ['基礎英文寫作']);
+        }
+    });
+
+    test('限修類別依系號-序號判斷：校隊、華語中心國文不受限；研究生不套用學士班限制', async () => {
+        const t = await open([], []);
+        const key = (deptSeq, type) => t.a.run(`enrollLimitOf(${JSON.stringify({ name: 'x', deptSeq, type })})?.key ?? null`);
+        assert.deepEqual([key('A2-499', '體育'), key('A2-500', '體育'), key('AH-101', '國文'), key('A7-001', '國文'), key('A1-500', '英文'),
+            key('A1-700', '第二外語-選修'), key('A1-701', '第二外語-選修'), key('A3-101', '軍訓'), key('A9-101', '通識-人文'), key('', '體育')],
+        ['pe', null, null, 'chinese', 'english', 'second-language', 'online-english', 'defense', null, 'pe']);
+        t.a.run(`appData.degree = 'master'`);
+        assert.equal(key('A2-001', '體育'), null);
+        assert.equal(key('A1-501', ''), 'second-language');
+    });
+
+    test('國防限 2 科：確認兩門後不再推薦，超過時標出', async () => {
+        const d = (id, name, day) => lang(id, name, day, `A3-10${id % 10}`);
+        const groups = [{ id: 'g1', name: '國防', options: ['13'] }];
+        const t = await open([d(1, '國際情勢', 1), d(2, '國防政策', 2)], [d(13, '防衛動員', 3)], groups);
+        t.a.run('openEnrollSim()');
+        assert.match(t.views.enrollSimBody.innerHTML, /全民國防超過網路選課 2 科上限/);
+        t.a.run(`setEnrollResult('p:1', 'selected'); setEnrollResult('p:2', 'selected'); openEnrollSim(true)`);
+        assert.match(t.views.enrollSimBody.innerHTML, /目前沒有待補選的志願組/);
+    });
+
+    test('智慧排課不會同學期排兩門體育', async () => {
+        const t = await open([], []);
+        t.a.ctx.__c = [pe(1, '羽球', 1), pe(2, '桌球', 2), c(3, '微積分', 3)];
+        const r = plain(t.a.run('suggestSchedules([], __c)'));
+        assert.ok(r.results.every(x => x.added.length === 2));
+        assert.match(plain(t.a.run('suggestSchedules([__c[0]], [__c[1]])')).rejected[0].reason, /已排體育/);
+    });
+
+    test('體育自動分成一組；舊的分散志願組也不會同時推薦兩門', async () => {
+        const wishes = [pe(11, '羽球', 1), pe(12, '桌球', 2), c(13, '微積分', 3)];
+        const t = await open([], wishes);
+        t.a.run('autoGroupEnroll(true)');
+        assert.deepEqual(plain(t.a.run(`appData.enrollPlans['一上'].groups.map(g => [g.name, g.options])`)), [['體育', ['11', '12']], ['微積分', ['13']]]);
+        t.a.run(`appData.enrollPlans['一上'].groups = [{ id: 'g1', name: '羽球', options: ['11'] }, { id: 'g2', name: '桌球', options: ['12'] }]; openEnrollSim()`);
+        assert.deepEqual(plain(t.a.run('enrollLastResults.map(r => r.courses.map(c => c.name))')), [['羽球'], ['桌球']]);
+    });
+});
+
 describe('slotKeys / coursesConflict', () => {
     test('每週課同時佔單週與雙週', () => {
         const keys = Array.from(E.slotKeys(course('A', 1, ['1'])));

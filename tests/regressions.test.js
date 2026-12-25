@@ -21,6 +21,36 @@ describe('prereq-map：先修循環防護', () => {
     });
 });
 
+describe('prereq-map：依分數門檻判斷能不能修', () => {
+    const statusWith = (course, minScore) => {
+        const app = loadApp();
+        app.run(`
+            appData.semesterOrder = ['一上', '一下'];
+            appData.semesters = { 一上: ${JSON.stringify(course ? [{ id: 1, name: '普通物理學（一）', ...course }] : [])}, 一下: [] };
+            const node = (key, name) => [key, { key, name, preds: new Set(), succs: new Set() }];
+            globalThis.__g = { nodes: new Map([node('a', '普通物理學（一）'), node('b', '普通物理學（二）')]), edges: [{ from: 'a', to: 'b', minScore: ${minScore} }] };
+            __g.nodes.get('b').preds.add('a');
+            applyPrereqStatuses(__g);
+        `);
+        return app.run(`__g.nodes.get('b').status`);
+    };
+    test('不及格但達到門檻可以修，未達門檻則待先修', () => {
+        assert.equal(statusWith({ status: '未取得', score: 55 }, 50), 'available');
+        assert.equal(statusWith({ status: '未取得', score: 50 }, 50), 'available');
+        assert.equal(statusWith({ status: '未取得', score: 45 }, 50), 'locked');
+        assert.equal(statusWith({ status: '未取得', score: 55 }, 60), 'locked');
+    });
+    test('已取得、抵免、只要求修過、沒登記成績與尚未修', () => {
+        assert.equal(statusWith({ status: '已取得', score: 80 }, 50), 'available');
+        assert.equal(statusWith({ status: '已取得', score: null }, 50), 'available');
+        assert.equal(statusWith({ status: '已抵免', score: null }, 50), 'available');
+        assert.equal(statusWith({ status: '未取得', score: 30 }, null), 'available');
+        assert.equal(statusWith({ status: '未取得', score: null }, 50), 'locked');
+        assert.equal(statusWith({ status: '修讀中', score: null }, 50), 'locked');
+        assert.equal(statusWith(null, 50), 'locked');
+    });
+});
+
 describe('report-xlsx：每列保留學期名稱以支援自動篩選', () => {
     test('exportReportExcel 產出的成績總表每一列都帶有學期', async () => {
         const app = loadApp();
