@@ -49,6 +49,28 @@ describe('可搜尋的選單', () => {
         assert.equal(find('資訊'), '資訊工程學系,工業與資訊管理學系');
     });
 
+    test('下拉欄位以顯示文字與分組名稱搜尋，不比對內部的 value', () => {
+        const opts = [
+            { value: 'all', label: '全部', search: '', group: '' },
+            { value: 'EE', label: '電機工程學系', search: '電機資訊學院', group: '電機資訊學院' }
+        ];
+        const find = k => ctx.buildPickerRows(opts, k, { showEmpty: false, allowKeyword: false }).map(r => r.label).join();
+        assert.equal(find(''), '全部,電機工程學系');
+        assert.equal(find('資訊學院'), '電機工程學系');
+        assert.equal(find('all'), '');
+        opts.push({ value: 'CS', label: '資訊工程學系', search: '電機資訊學院', group: '電機資訊學院' });
+        assert.equal(find('資訊'), '資訊工程學系,電機工程學系'); // 名稱相符的排在只有學院相符的前面
+    });
+
+    test('index.html 的每個 <select> 都有名稱（選單標題與螢幕閱讀器使用）', () => {
+        const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+        const unnamed = [...html.matchAll(/<select[^>]*>/g)].map(m => m[0]).filter(tag => {
+            const id = (tag.match(/id="([^"]+)"/) || [])[1];
+            return !/aria-label="/.test(tag) && !html.includes(`for="${id}"`);
+        });
+        assert.deepEqual(unnamed, []);
+    });
+
     test('所有欄位都不使用瀏覽器內建的 datalist 建議', () => {
         const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
         assert.ok(!/<input[^>]*\slist=/.test(html));
